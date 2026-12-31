@@ -1,0 +1,1310 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>AHORCADO</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Firebase Compat SDKs para Cloud Firestore -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      font-family: 'Fredoka', system-ui, -apple-system, sans-serif;
+      background: linear-gradient(160deg, #0f172a 0%, #1e3a8a 52%, #1d4ed8 100%);
+      color: #f0f9ff;
+    }
+
+    body {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    }
+
+    /* Layout principal: vertical en móvil retrato */
+    .game-layout {
+      width: 100%;
+      max-width: 1080px;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      min-height: 0;
+      padding: 0.45rem 0.65rem 0.75rem;
+    }
+
+    .word-area {
+      order: 1;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 3rem;
+      flex-shrink: 0;
+    }
+
+    .visual-area {
+      order: 2;
+      width: 100%;
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .keyboard-area {
+      order: 3;
+      width: 100%;
+      max-width: 540px;
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 0.4rem;
+    }
+
+    .right-column {
+      display: contents;
+    }
+
+    .hangman-box {
+      height: 100%;
+      max-height: 250px;
+      aspect-ratio: 1 / 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* Horizontal en móvil o pantalla de PC: 2 columnas */
+    @media (orientation: landscape), (min-width: 820px) {
+      .game-layout {
+        flex-direction: row;
+        align-items: center;
+        justify-content: center;
+        gap: 1.5rem;
+        padding: 0.5rem 1.25rem 1rem;
+      }
+
+      .visual-area {
+        order: 1;
+        flex: 0 0 38%;
+        height: 100%;
+      }
+
+      .hangman-box {
+        max-height: min(360px, calc(100dvh - 6rem));
+      }
+
+      .right-column {
+        order: 2;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        flex: 1;
+        gap: 1.25rem;
+        height: 100%;
+        min-width: 0;
+      }
+
+      .word-area {
+        order: 1;
+        min-height: 3.2rem;
+      }
+
+      .keyboard-area {
+        order: 2;
+        max-width: 560px;
+      }
+    }
+
+    @media (orientation: landscape) and (max-height: 520px) {
+      .game-layout {
+        gap: 1rem;
+        padding: 0.25rem 0.75rem 0.5rem;
+      }
+      .right-column {
+        gap: 0.6rem;
+      }
+      .letter-slot {
+        min-width: 1.3rem;
+        height: 2rem;
+        font-size: 1.15rem;
+        margin: 0 0.1rem 0.2rem;
+      }
+      .key-btn {
+        height: 2.15rem;
+        font-size: 0.85rem;
+      }
+    }
+
+    /* Líneas de la palabra secreta */
+    .letter-slot {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 1.45rem;
+      height: 2.25rem;
+      border-bottom: 3px solid #38bdf8;
+      margin: 0 0.15rem 0.3rem;
+      font-size: 1.4rem;
+      font-weight: 700;
+      color: #ffffff;
+      text-transform: uppercase;
+      transition: border-color 0.25s ease;
+    }
+
+    @media (min-width: 640px) {
+      .letter-slot {
+        min-width: 2rem;
+        height: 2.75rem;
+        margin: 0 0.22rem 0.35rem;
+        font-size: 1.75rem;
+        border-bottom-width: 4px;
+      }
+    }
+
+    .letter-slot.revealed {
+      border-color: #34d399;
+    }
+
+    .letter-char {
+      display: inline-block;
+      animation: popIn 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+    }
+
+    @keyframes popIn {
+      0% { transform: scale(0.2) translateY(-10px); opacity: 0; }
+      70% { transform: scale(1.2) translateY(0); opacity: 1; }
+      100% { transform: scale(1) translateY(0); opacity: 1; }
+    }
+
+    /* Animaciones SVG del ahorcado */
+    .hangman-part {
+      opacity: 0;
+      stroke-dasharray: 260;
+      stroke-dashoffset: 260;
+      transition: opacity 0.15s ease;
+    }
+
+    .hangman-part.visible {
+      opacity: 1;
+      animation: drawStroke 0.45s ease-out forwards;
+    }
+
+    @keyframes drawStroke {
+      to { stroke-dashoffset: 0; }
+    }
+
+    .dot-eye {
+      opacity: 0;
+      transform-origin: center;
+      transform: scale(0);
+      transition: opacity 0.22s ease, transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    .dot-eye.visible {
+      opacity: 1;
+      transform: scale(1);
+    }
+
+    #body-group {
+      transform-origin: 140px 52px;
+    }
+
+    .body-dead {
+      animation: swingDead 2.4s ease-in-out infinite;
+    }
+
+    @keyframes swingDead {
+      0% { transform: rotate(0deg); }
+      18% { transform: rotate(10deg); }
+      38% { transform: rotate(-8deg); }
+      58% { transform: rotate(5deg); }
+      78% { transform: rotate(-3deg); }
+      100% { transform: rotate(0deg); }
+    }
+
+    /* Teclado estilo celular */
+    .kb-row {
+      display: flex;
+      justify-content: center;
+      gap: 0.28rem;
+      width: 100%;
+    }
+
+    .key-btn {
+      background: linear-gradient(180deg, #f0f9ff 0%, #bae6fd 100%);
+      color: #0c4a6e;
+      border: 1px solid #38bdf8;
+      border-bottom: 3px solid #0284c7;
+      border-radius: 0.55rem;
+      font-weight: 700;
+      font-size: 0.95rem;
+      height: 2.65rem;
+      flex: 1;
+      max-width: 3rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      box-shadow: 0 3px 6px rgba(2, 12, 27, 0.28);
+      transition: transform 0.1s ease, background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+    }
+
+    @media (min-width: 640px) {
+      .kb-row { gap: 0.35rem; }
+      .key-btn {
+        height: 3rem;
+        max-width: 3.2rem;
+        font-size: 1.08rem;
+        border-radius: 0.7rem;
+      }
+    }
+
+    .key-btn:active:not(:disabled) {
+      transform: translateY(2px);
+      border-bottom-width: 1px;
+    }
+
+    .key-btn:hover:not(:disabled) {
+      background: linear-gradient(180deg, #ffffff 0%, #e0f2fe 100%);
+    }
+
+    .key-btn.correct {
+      background: linear-gradient(180deg, #34d399 0%, #10b981 100%);
+      color: #ffffff;
+      border-color: #059669;
+      border-bottom-color: #047857;
+      cursor: not-allowed;
+      box-shadow: none;
+    }
+
+    .key-btn.wrong {
+      background: linear-gradient(180deg, #f87171 0%, #ef4444 100%);
+      color: #ffffff;
+      border-color: #dc2626;
+      border-bottom-color: #b91c1c;
+      cursor: not-allowed;
+      opacity: 0.88;
+      box-shadow: none;
+    }
+
+    /* Modales */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.76);
+      backdrop-filter: blur(4px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 1rem;
+      z-index: 50;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease;
+    }
+
+    .modal-backdrop.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .modal-card {
+      background: linear-gradient(165deg, #ffffff 0%, #dbeafe 100%);
+      color: #0f172a;
+      border: 3px solid #38bdf8;
+      border-radius: 1.5rem;
+      padding: 1.65rem 1.4rem;
+      width: 100%;
+      max-width: 340px;
+      text-align: center;
+      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.45);
+      transform: scale(0.8);
+      opacity: 0;
+    }
+
+    .modal-backdrop.open .modal-card.win-anim {
+      animation: bounceWin 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+    }
+
+    .modal-backdrop.open .modal-card.lose-anim {
+      animation: shakeLose 0.5s ease-out forwards;
+    }
+
+    @keyframes bounceWin {
+      0% { transform: scale(0.65) translateY(25px); opacity: 0; }
+      70% { transform: scale(1.05) translateY(-5px); opacity: 1; }
+      100% { transform: scale(1) translateY(0); opacity: 1; }
+    }
+
+    @keyframes shakeLose {
+      0% { transform: scale(0.85) translateX(0); opacity: 0; }
+      25% { transform: scale(1) translateX(-10px); opacity: 1; }
+      45% { transform: scale(1) translateX(9px); opacity: 1; }
+      65% { transform: scale(1) translateX(-6px); opacity: 1; }
+      85% { transform: scale(1) translateX(4px); opacity: 1; }
+      100% { transform: scale(1) translateX(0); opacity: 1; }
+    }
+
+    /* Confeti */
+    .confetti-piece {
+      position: fixed;
+      width: 9px;
+      height: 14px;
+      top: -20px;
+      border-radius: 2px;
+      z-index: 60;
+      pointer-events: none;
+      animation: fallConfetti linear forwards;
+    }
+
+    @keyframes fallConfetti {
+      0% { transform: translateY(0) rotate(0deg); opacity: 1; }
+      100% { transform: translateY(110vh) rotate(720deg); opacity: 0; }
+    }
+
+    /* Botón principal */
+    .play-again-btn {
+      background: linear-gradient(180deg, #2563eb 0%, #1e3a8a 100%);
+      color: #ffffff;
+      border: none;
+      border-bottom: 4px solid #0f172a;
+      border-radius: 0.9rem;
+      padding: 0.75rem 1.5rem;
+      font-size: 1.05rem;
+      font-weight: 700;
+      cursor: pointer;
+      width: 100%;
+      margin-top: 1.15rem;
+      box-shadow: 0 6px 14px rgba(30, 58, 138, 0.35);
+      transition: transform 0.1s ease, filter 0.15s ease;
+    }
+
+    .play-again-btn:hover { filter: brightness(1.08); }
+    .play-again-btn:active { transform: translateY(2px); border-bottom-width: 2px; }
+
+    /* Menú lateral */
+    .menu-drawer {
+      position: fixed;
+      inset: 0;
+      z-index: 45;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.22s ease;
+    }
+
+    .menu-drawer.open {
+      pointer-events: auto;
+      opacity: 1;
+    }
+
+    .menu-panel {
+      transform: translateX(-100%);
+      transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .menu-drawer.open .menu-panel {
+      transform: translateX(0);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Barra superior -->
+  <header class="w-full max-w-6xl flex items-center justify-between px-3 pt-2 pb-1 shrink-0 z-30 gap-2">
+    <button
+      id="menu-toggle"
+      type="button"
+      aria-label="Abrir menú"
+      title="Menú"
+      class="w-10 h-10 shrink-0 rounded-full bg-slate-900/75 border border-sky-400/50 text-sky-100 flex items-center justify-center shadow-lg hover:bg-blue-900 transition cursor-pointer"
+    >
+      <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+        <line x1="3" y1="6" x2="21" y2="6"></line>
+        <line x1="3" y1="12" x2="21" y2="12"></line>
+        <line x1="3" y1="18" x2="21" y2="18"></line>
+      </svg>
+    </button>
+
+    <h1 class="text-2xl sm:text-3xl font-bold tracking-widest text-white drop-shadow-[0_3px_10px_rgba(56,189,248,0.5)] leading-none text-center flex-1 truncate">
+      AHORCADO
+    </h1>
+
+    <div class="flex items-center gap-2 shrink-0">
+      <div id="player-badge" class="hidden items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-900/75 border border-sky-400/40 text-xs font-semibold text-sky-100 shadow">
+        <span id="badge-name" class="max-w-[90px] truncate">Jugador</span>
+        <span class="text-sky-400">·</span>
+        <span class="text-emerald-300 font-bold"><span id="badge-points">0</span> pts</span>
+      </div>
+
+      <button
+        id="sound-toggle"
+        type="button"
+        aria-label="Activar o desactivar sonido"
+        title="Sonido"
+        class="w-10 h-10 shrink-0 rounded-full bg-slate-900/75 border border-sky-400/50 text-sky-100 flex items-center justify-center shadow-lg hover:bg-blue-900 transition cursor-pointer"
+      >
+        <svg id="icon-sound-on" xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+          <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+          <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+        </svg>
+        <svg id="icon-sound-off" xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+          <line x1="23" y1="9" x2="17" y2="15"></line>
+          <line x1="17" y1="9" x2="23" y2="15"></line>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- Menú desplegable -->
+  <div id="menu-drawer" class="menu-drawer" aria-hidden="true">
+    <div id="menu-overlay" class="absolute inset-0 bg-slate-950/65"></div>
+    <nav class="menu-panel relative w-64 max-w-[80vw] h-full bg-gradient-to-b from-slate-900 to-blue-950 border-r border-sky-400/35 p-5 flex flex-col gap-3 shadow-2xl">
+      <div class="flex items-center justify-between border-b border-sky-400/25 pb-3 mb-1">
+        <span class="text-xl font-bold tracking-wider text-sky-200">MENÚ</span>
+        <button id="menu-close" type="button" aria-label="Cerrar menú" class="w-8 h-8 rounded-lg bg-slate-800 text-sky-100 hover:bg-blue-900 flex items-center justify-center cursor-pointer">
+          ✕
+        </button>
+      </div>
+      <button id="nav-play" type="button" class="w-full text-left px-4 py-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-lg shadow transition cursor-pointer flex items-center gap-2.5">
+        <span>🎮</span> Jugar
+      </button>
+      <button id="nav-ranking" type="button" class="w-full text-left px-4 py-3 rounded-xl bg-slate-800/90 hover:bg-blue-900 border border-sky-400/30 text-sky-100 font-bold text-lg shadow transition cursor-pointer flex items-center gap-2.5">
+        <span>🏆</span> Ranking
+      </button>
+    </nav>
+  </div>
+
+  <!-- VISTA: JUEGO -->
+  <main id="game-view" class="game-layout">
+    <!-- Poste y muñequito -->
+    <section aria-label="Dibujo del ahorcado" class="visual-area">
+      <div class="hangman-box bg-slate-900/50 border border-sky-400/35 rounded-3xl p-2 sm:p-3 shadow-inner">
+        <svg viewBox="0 0 220 220" class="w-full h-full overflow-visible">
+          <!-- Poste fijo -->
+          <line x1="25" y1="205" x2="115" y2="205" stroke="#93c5fd" stroke-width="6" stroke-linecap="round" />
+          <line x1="65" y1="205" x2="65" y2="25" stroke="#93c5fd" stroke-width="6" stroke-linecap="round" />
+          <line x1="65" y1="25" x2="140" y2="25" stroke="#93c5fd" stroke-width="6" stroke-linecap="round" />
+          <line x1="65" y1="55" x2="95" y2="25" stroke="#93c5fd" stroke-width="5" stroke-linecap="round" />
+          <line x1="140" y1="25" x2="140" y2="52" stroke="#bae6fd" stroke-width="4" stroke-linecap="round" />
+
+          <!-- Muñequito (6 pasos) -->
+          <g id="body-group">
+            <!-- 1: Cabeza -->
+            <circle id="part-1" class="hangman-part" cx="140" cy="72" r="20" fill="none" stroke="#f0f9ff" stroke-width="4.5" />
+            <!-- 2: Ojos -->
+            <circle id="eye-dot-l" class="dot-eye" cx="133" cy="68" r="2.7" fill="#f0f9ff" />
+            <circle id="eye-dot-r" class="dot-eye" cx="147" cy="68" r="2.7" fill="#f0f9ff" />
+            <!-- 3: Torso -->
+            <line id="part-3" class="hangman-part" x1="140" y1="92" x2="140" y2="142" stroke="#f0f9ff" stroke-width="4.5" stroke-linecap="round" />
+            <!-- 4: Brazos -->
+            <line id="part-4-l" class="hangman-part" x1="140" y1="106" x2="114" y2="128" stroke="#f0f9ff" stroke-width="4.5" stroke-linecap="round" />
+            <line id="part-4-r" class="hangman-part" x1="140" y1="106" x2="166" y2="128" stroke="#f0f9ff" stroke-width="4.5" stroke-linecap="round" />
+            <!-- 5: Patas -->
+            <line id="part-5-l" class="hangman-part" x1="140" y1="142" x2="116" y2="176" stroke="#f0f9ff" stroke-width="4.5" stroke-linecap="round" />
+            <line id="part-5-r" class="hangman-part" x1="140" y1="142" x2="164" y2="176" stroke="#f0f9ff" stroke-width="4.5" stroke-linecap="round" />
+            <!-- 6: Línea en el cuello + ojos en cruz (X) -->
+            <line id="part-6-noose" class="hangman-part" x1="126" y1="94" x2="154" y2="94" stroke="#f87171" stroke-width="5" stroke-linecap="round" />
+            <g id="dead-eyes" style="opacity: 0; transition: opacity 0.2s ease;">
+              <line x1="129.5" y1="64.5" x2="136.5" y2="71.5" stroke="#f87171" stroke-width="2.8" stroke-linecap="round" />
+              <line x1="136.5" y1="64.5" x2="129.5" y2="71.5" stroke="#f87171" stroke-width="2.8" stroke-linecap="round" />
+              <line x1="143.5" y1="64.5" x2="150.5" y2="71.5" stroke="#f87171" stroke-width="2.8" stroke-linecap="round" />
+              <line x1="150.5" y1="64.5" x2="143.5" y2="71.5" stroke="#f87171" stroke-width="2.8" stroke-linecap="round" />
+            </g>
+          </g>
+        </svg>
+      </div>
+    </section>
+
+    <!-- Columna derecha en horizontal/PC -->
+    <div class="right-column">
+      <!-- Palabra secreta -->
+      <div aria-label="Palabra secreta" class="word-area">
+        <div id="word-container" class="flex flex-wrap items-center justify-center"></div>
+      </div>
+
+      <!-- Teclado en 3 filas estilo celular -->
+      <div aria-label="Teclado de letras" class="keyboard-area">
+        <div id="kb-row-1" class="kb-row"></div>
+        <div id="kb-row-2" class="kb-row"></div>
+        <div id="kb-row-3" class="kb-row px-4 sm:px-8"></div>
+      </div>
+    </div>
+  </main>
+
+  <!-- VISTA: RANKING -->
+  <section id="ranking-view" class="hidden w-full max-w-lg flex-1 flex-col items-center px-4 py-3 overflow-hidden">
+    <div class="w-full h-full bg-slate-900/60 border border-sky-400/35 rounded-3xl p-4 sm:p-5 flex flex-col shadow-xl overflow-hidden">
+      <h2 class="text-2xl sm:text-3xl font-bold text-center text-white tracking-wide mb-3">🏆 RANKING</h2>
+      <div class="flex-1 overflow-y-auto pr-1">
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="border-b border-sky-400/30 text-sky-300 text-sm uppercase">
+              <th class="py-2 px-2 w-12">#</th>
+              <th class="py-2 px-2">Nombre</th>
+              <th class="py-2 px-2 text-right">Puntos</th>
+            </tr>
+          </thead>
+          <tbody id="ranking-tbody" class="divide-y divide-sky-400/15 text-base"></tbody>
+        </table>
+        <p id="ranking-empty" class="text-center text-sky-300/80 py-8 hidden">Todavía no hay jugadores registrados.</p>
+      </div>
+      <button id="ranking-back-btn" type="button" class="play-again-btn mt-4">Volver a jugar</button>
+    </div>
+  </section>
+
+  <!-- Modal: Nombre por primera vez -->
+  <div id="name-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="name-modal-title">
+    <div class="modal-card win-anim">
+      <div class="text-4xl mb-2">👋</div>
+      <h2 id="name-modal-title" class="text-2xl font-bold text-blue-900">¡Bienvenido!</h2>
+      <p class="text-slate-600 text-sm mt-1">Ingresá tu nombre para guardar tu puntaje:</p>
+      <form id="name-form" class="mt-4 flex flex-col gap-3">
+        <input
+          id="player-name-input"
+          type="text"
+          maxlength="20"
+          placeholder="Tu nombre..."
+          required
+          autocomplete="off"
+          class="w-full px-4 py-2.5 rounded-xl border-2 border-blue-300 focus:border-blue-600 focus:outline-none text-slate-900 font-semibold text-center text-lg bg-white"
+        />
+        <button type="submit" class="play-again-btn" style="margin-top: 0;">Comenzar</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Resultado de la ronda -->
+  <div id="result-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div id="modal-card" class="modal-card">
+      <div id="modal-emoji" class="text-5xl mb-2">🎉</div>
+      <h2 id="modal-title" class="text-3xl font-bold tracking-wide text-blue-900">¡GANASTE!</h2>
+      <p id="modal-message" class="text-slate-600 mt-1 text-base font-medium">Adivinaste la palabra:</p>
+      <div id="modal-word" class="mt-2 py-2 px-4 rounded-xl bg-blue-100 text-blue-900 font-bold text-2xl tracking-widest uppercase border border-blue-200">
+        PALABRA
+      </div>
+      <div id="modal-score-breakdown" class="mt-2.5 text-sm font-semibold text-slate-700 bg-white/85 rounded-xl px-3 py-2 border border-blue-200"></div>
+      <button id="play-again-btn" type="button" class="play-again-btn">Volver a jugar</button>
+    </div>
+  </div>
+
+  <script>
+    document.addEventListener("DOMContentLoaded", function () {
+      // Banco de palabras en español (únicas, en mayúsculas, sin tildes, sin espacios, con Ñ)
+      const RAW_WORDS = [
+        "CASA","PERRO","GATO","AGUA","MESA","SILLA","LIBRO","LAPIZ","RELOJ","LUNA","NUBE","ARBOL","FLOR","PLAZA","CALLE",
+        "AUTO","TREN","BARCO","AVION","MOTO","BICI","PLAYA","MONTE","FUEGO","TIERRA","VIENTO","LLUVIA","NIEVE","CALOR","FRIO",
+        "VERANO","OTOÑO","MANO","DEDO","BRAZO","BOCA","NARIZ","OREJA","PELO","CARA","OJOS","CODO","ROPA","BUZO","GORRA",
+        "MEDIAS","BOLSO","LLAVE","PUERTA","PARED","TECHO","PISO","CAMA","VASO","PLATO","TAZA","OLLA","LECHE","QUESO","HUEVO",
+        "ARROZ","PASTA","CARNE","POLLO","SOPA","MIEL","CAFE","MATE","JUGO","VINO","PERA","KIWI","LIMON","COCO","MANGO",
+        "PAPA","PALO","ROCA","LAGO","RIOS","ISLA","CUEVA","SELVA","BOSQUE","LEON","TIGRE","LOBO","ZORRO","MONO","PATO",
+        "SAPO","RANA","LORO","PUMA","VACA","TORO","BURRO","CABRA","OVEJA","CERDO","RATA","PULPO","FOCA","CINE","FOTO",
+        "MAPA","NOTA","IDEA","JUEGO","DADO","CARTA","PELOTA","ARCO","PISTA","RADIO","TELE","CABLE","PILA","FOCO","VIDRIO",
+        "METAL","PAPEL","TELA","HILO","NUDO","CAJA","TAPA","BOTE","PALA","CLAVO","SOGA","VELAS","HUMO","PLATA","BRONCE",
+        "ROJO","AZUL","VERDE","VENTANA","ESCALERA","COCINA","COMEDOR","JARDIN","BALCON","PASILLO","ESPEJO","CORTINA","ALFOMBRA","LINTERNA","MARTILLO",
+        "TIJERA","ESCUELA","PIZARRA","CUADERNO","MOCHILA","CARPETA","REGLA","COMPAS","ESTUCHE","MAESTRO","ALUMNO","RECREO","EXAMEN","HOSPITAL","FARMACIA",
+        "MERCADO","ESTACION","ESTADIO","MUSEO","TEATRO","PUENTE","CAMINO","ESQUINA","SEMAFORO","BANDERA","ESCUDO","MONEDA","BILLETE","CARTERA","BILLETERA",
+        "ANILLO","COLLAR","PULSERA","ANTEOJOS","ZAPATO","CAMISA","PANTALON","VESTIDO","CHAQUETA","GUANTE","BUFANDA","CINTURON","PIJAMA","TOALLA","CEPILLO",
+        "PERFUME","PEINE","CUCHARA","TENEDOR","CUCHILLO","SARTEN","TETERA","NEVERA","HELADERA","HORNO","LICUADORA","BANANA","NARANJA","MANZANA","SANDIA",
+        "FRUTILLA","DURAZNO","CEREZA","CIRUELA","ANANA","CEBOLLA","TOMATE","LECHUGA","ZANAHORIA","PEPINO","ZAPALLO","PIMIENTO","BROCOLI","ACEITUNA","EMPANADA",
+        "MILANESA","ENSALADA","HELADO","GALLETA","FACTURA","CARAMELO","CHUPETIN","ALFAJOR","CABALLO","JIRAFA","ELEFANTE","BALLENA","DELFIN","TIBURON","TORTUGA",
+        "PINGUINO","AGUILA","HALCON","PALOMA","CUERVO","AVESTRUZ","FLAMENCO","CANGURO","KOALA","GORILA","CHITA","PANTERA","JAGUAR","HIENA","CAMELLO",
+        "CIERVO","ARDILLA","CONEJO","HAMSTER","ARAÑA","MOSCA","MOSQUITO","ABEJA","AVISPA","HORMIGA","MARIPOSA","GRILLO","LANGOSTA","CANGREJO","MEDUSA",
+        "CORAL","VOLCAN","GLACIAR","DESIERTO","PRADERA","PANTANO","CASCADA","TORMENTA","TRUENO","RELAMPAGO","GRANIZO","NEBLINA","HURACAN","TORNADO","PLANETA",
+        "ESTRELLA","GALAXIA","COMETA","ECLIPSE","SATELITE","COHETE","GUITARRA","BATERIA","VIOLIN","TROMPETA","FLAUTA","PIANO","TECLADO","TAMBOR","CANCION",
+        "MELODIA","RITMO","FUTBOL","TENIS","BASQUET","VOLEY","RUGBY","HOCKEY","NATACION","BOXEO","KARATE","AJEDREZ","DOMINO","ROMPECABEZA","LABERINTO",
+        "TESORO","PIRATA","BRUJULA","ANCLA","ESPADA","CASTILLO","CORONA","DRAGON","MAGIA","BRUJA","FANTASMA","VAMPIRO","ZOMBI","MOMIA","MONSTRUO",
+        "GIGANTE","DUENDE","SIRENA","ROBOT","ALIEN","CAMPEON","COMPUTADORA","IMPRESORA","AURICULARES","MICROFONO","PARLANTE","PANTALLA","TELEVISOR","TELEFONO","CARGADOR",
+        "REFRIGERADOR","MICROONDAS","LAVARROPAS","ASPIRADORA","VENTILADOR","CALEFACTOR","TERMOMETRO","MICROSCOPIO","TELESCOPIO","CALENDARIO","DICCIONARIO","ENCICLOPEDIA","BIBLIOTECA","UNIVERSIDAD","LABORATORIO",
+        "OBSERVATORIO","AEROPUERTO","FERROCARRIL","SUBMARINO","HELICOPTERO","AMBULANCIA","EXCAVADORA","MOTOCICLETA","TRAMPOLIN","PARACAIDAS","ASTRONAUTA","ARQUITECTO","INGENIERO","PERIODISTA","FOTOGRAFO",
+        "VETERINARIO","ELECTRICISTA","CARPINTERO","MECANICO","PANADERO","PELUQUERO","BOMBERO","DETECTIVE","CIRUJANO","DENTISTA","PSICOLOGO","ABOGADO","CONTADOR","CIENTIFICO","DIRECTOR",
+        "PRESIDENTE","EMBAJADOR","MURCIELAGO","RINOCERONTE","HIPOPOTAMO","COCODRILO","CAMALEON","SALAMANDRA","ESCORPION","TARANTULA","LUCIERNAGA","LIBELULA","CHIMPANCE","ORANGUTAN","ESCARABAJO",
+        "PUERCOESPIN","ORNITORRINCO","HIPOCAMPO","SERPIENTE","CALAMAR","AVELLANA","ALMENDRA","ESPARRAGO","BERENJENA","ALCACHOFA","MANDARINA","FRAMBUESA","ARANDANO","MERMELADA","CHOCOLATE",
+        "MAYONESA","MOZZARELLA","ESPAGUETI","CANELONES","CROISSANT","SANDWICH","HAMBURGUESA","TERREMOTO","MAREMOTO","AVALANCHA","ARCOIRIS","ATMOSFERA","CONSTELACION","ASTEROIDE","METEORITO",
+        "CONTINENTE","ARCHIPIELAGO","PENINSULA","CORDILLERA","CATARATA","ACANTILADO","HORIZONTE","TEMPERATURA","ELECTRICIDAD","MAGNETISMO","GRAVEDAD","VELOCIDAD","EQUILIBRIO","TRANSPARENTE","INVISIBLE",
+        "EXTRAORDINARIO","INOLVIDABLE","MARAVILLOSO","DESCONOCIDO","ARQUEOLOGIA","ASTRONOMIA","GEOGRAFIA","HISTORIA","LITERATURA","MATEMATICA","INFORMATICA","PROGRAMACION","ALGORITMO","SERVIDOR","NAVEGADOR",
+        "CONTRASEÑA","VIDEOJUEGO","XILOFONO","SAXOFON","ACORDEON","VIOLONCHELO","ORQUESTA","CONCIERTO","ESCENARIO","PROTAGONISTA","ANTAGONISTA","CORONACION","DEMOCRACIA","REVOLUCION","INDEPENDENCIA",
+        "CONSTITUCION","PARLAMENTO","OPORTUNIDAD","ALAS","ALTO","AMOR","ARENA","ASADO","AULA","BALDE","BANCO","BAÑO","BARRO","BESO","BOTA",
+        "BRASA","BROTE","BUEY","BUHO","CAMPO","CANA","CANOA","CAPA","CARPA","CAÑA","CEJA","CERA","CERO","CHAPA","CHICO",
+        "CHISTE","CIELO","CINTA","CIRCO","CISNE","CITA","CLIMA","COLA","COMA","COPA","CORO","COSTA","CREMA","CRUZ","CUNA",
+        "CURA","DAMA","DAÑO","DEBER","DIENTE","DISCO","DOLOR","DONA","DUCHA","DULCE","EDAD","ENANO","ENERO","ERROR","ESFERA",
+        "ETAPA","FAMA","FARO","FECHA","FERIA","FIDEO","FILA","FINAL","FIRMA","FLAN","FLOJO","FORMA","FRUTA","FUENTE","GANSO",
+        "GARRA","GEMA","GENTE","GESTO","GIRO","GLOBO","GOMA","GOTA","GRANO","GRASA","GRITO","GRUPO","GUIA","HADA","HARINA",
+        "HECHO","HIELO","HOJA","HONGO","HORA","HUESO","IMAN","INDIO","JARRA","JAULA","JEFE","JOYA","JUEZ","JUNIO","KILO",
+        "LADO","LANA","LANZA","LATA","LAZO","LEÑA","LIMA","LINEA","LISO","LISTA","LLANO","LLENA","LOCO","LOMA","LUPA",
+        "MADRE","MAIZ","MALO","MANTA","MARCA","MAREO","MASA","MAYO","MENTE","MENU","META","METRO","MIEDO","MIGA","MINA",
+        "MODO","MOÑO","MUECA","MUELA","MULTA","MUNDO","MURO","NAVE","NENE","NETO","NIDO","NIETO","NIÑA","NIVEL","NOCHE",
+        "NORMA","NORTE","NOVIO","NUEZ","OLIVA","ONDA","ORDEN","PADRE","PAGO","PALMA","PAÑO","PARDO","PARTE","PASTO","PATIO",
+        "PAUSA","PAVO","PECHO","PEDAL","PEÑA","PESO","PICO","PIEL","PINZA","PIÑA","PLAN","PLUMA","PODER","POLVO","POMO",
+        "POZO","PRIMO","PRISA","PULSO","PUNTO","PUÑO","QUEJA","RABIA","RAIZ","RAMA","RASGO","RAYO","RISA","RUEDA","ABRAZO",
+        "ACEITE","ACERA","ADORNO","AFUERA","AGENDA","AGOSTO","AHORRO","ALARMA","ALBERCA","ALEGRIA","ALIENTO","ALMUERZO","ALTURA","AMANTE","AMARGO",
+        "AMENAZA","AMISTAD","ANCHOA","ANCORA","ANFORA","ANGUILA","ANHELO","ANIMO","ANTENA","ANTICIPO","ANTOJO","ANUNCIO","APARATO","APETITO","APLAUSO",
+        "APORTE","APURO","ARBUSTO","ARCHIVO","ARISTA","ARMADA","ARMARIO","ARMONIA","ARROYO","ARTEFACTO","ARTISTA","ASIENTO","ASUNTO","ATAQUE","ATLETA",
+        "ATUENDO","AUMENTO","AURORA","AVANCE","AVENIDA","AVENTURA","AVIONETA","AZUCAR","BALANZA","BALLESTA","BAMBU","BANDEJA","BANDIDO","BANQUETE","BARANDA",
+        "BARBERO","BARNIZ","BARRERA","BARRIL","BASURA","BATALLA","BATIDO","BAUL","BAZAR","BEBIDA","BECA","BELLOTA","BENDICION","BENGALA","BIGOTE",
+        "BINGO","BIZCOCHO","BLANCO","BLOQUE","BLUSA","BOBINA","BOCADO","BOCINA","BODEGA","BOLETO","BOLSILLO","BOMBILLA","BONDAD","BONITO","BOQUETE",
+        "BORDE","BORRADOR","BOSTEZO","BOTELLA","BOTICA","BOTIQUIN","BOVEDA","BRASERO","BRILLANTE","BRINDIS","BROCHA","BRONCA","BUCEO","BUFALO","BUITRE",
+        "BURBUJA","BUTACA","BUZON","CABAÑA","CABELLO","CABINA","CACTUS","CADENA","CADERA","CAFETERA","CAIMAN","CAJERO","CALCIO","CALDERA","CALLEJON",
+        "CALMA","CALZADO","CAMARA","CAMAROTE","CAMPANA","CAMPING","CANAL","CANASTA","CANDADO","CANELA","CANICA","CANTANTE","CANTERA","CAÑERIA","CAÑON",
+        "CAPATAZ","CAPILLA","CAPITAL","CAPITAN","CAPRICHO","CAPSULA","CAPUCHA","CARACOL","CARACTER","CARBON","CARCAJADA","CARDENAL","CARIÑO","CARNAVAL","CARRERA",
+        "CARRETA","CARRITO","CARROZA","CARTEL","CARTERO","CARTON","CASACA","CASINO","CASTAÑA","CASTOR","CATALEJO","CAUTIVO","CAVIDAD","CAZADOR","CEBRA",
+        "CELESTE","CELULAR","CEMENTO","CENICERO","CENIZA","CENTELLA","CENTRO","CERAMICA","CEREAL","CEREBRO","CERROJO","CERVEZA","CESPED","CHALECO","CHAMPU",
+        "CHARCO","CHARLA","CHISPA","CHOFER","ABECEDARIO","ACADEMICO","ACCESORIO","ACCIDENTE","ACORAZADO","ACROBACIA","ACTUACION","ACUERDO","ADAPTADOR","ADHESIVO","ADIVINANZA",
+        "ADMIRACION","ADOLESCENCIA","ADRENALINA","AEROLINEA","AERONAVE","AFICIONADO","AGRICULTURA","AGUAMARINA","AJEDRECISTA","ALACRAN","ALAMBRADO","ALCALDIA","ALFABETO","ALIMENTACION","ALMENDRO",
+        "ALMOHADON","ALTAVOCES","ALTERNATIVA","AMANECER","AMAZONAS","AMBULANTE","ANATOMIA","ANESTESIA","ANFITEATRO","ANIVERSARIO","ANOCHECER","ANTARTIDA","ANTEPASADO","ANTIBIOTICO","ANTIGUEDAD",
+        "ANTIPATICO","ANTOLOGIA","ANTROPOLOGIA","APARTAMENTO","APLICACION","APOCALIPSIS","APRENDIZAJE","APROBACION","ARBITRAJE","ARBOLEDA","ARCHIVADOR","ARGUMENTO","ARISTOCRATA","ARITMETICA","ARMADILLO",
+        "ARMONICA","ARQUITECTURA","ARTICULACION","ARTIFICIAL","ASAMBLEA","ASCENSOR","ASIGNATURA","ASISTENCIA","ASOCIACION","ASTROLOGIA","ATARDECER","ATRACCION","AUDICION","AUDITORIO","AUTOMOVIL",
+        "AUTONOMIA","AUTOPISTA","AUTORIDAD","AVENTURERO","AZUCARERA","BACTERIA","BAILARINA","BALONCESTO","BANQUERO","BARANDILLA","BARBACOA","BARQUILLO","BARRICADA","BASILICA","BATIDORA",
+        "BAUTISMO","BENEFICIO","BERMUDAS","BIBLIOGRAFIA","BICICLETA","BIOGRAFIA","BIOLOGIA","BIOMASA","BIOSFERA","BORDADO","BOTANICA","BOULEVARD","BRIGADA","BRONQUITIS","CABALLERIA",
+        "CABALLERO","CABECERA","CABILDO","CACERIA","CAFETERIA","CALABAZA","CALENDULA","CALIGRAFIA","CALLEJERO","CAMARERO","CAMIONETA","CAMPAMENTO","CAMPANARIO","CAMPEONATO","CAMPESINO",
+        "CANCILLER","CANDELABRO","CANDIDATO","CANTIMPLORA","CAPACIDAD","CAPARAZON","CAPITULO","CARACOLA","CARAVANA","CARICATURA","CARNICERIA","CARNICERO","CARPINTERIA","CARTELERA","CARTUCHERA",
+        "CASAMIENTO","CASCABEL","CASERIO","CASTELLANO","CATALOGO","CATAMARAN","CATASTROFE","CATEDRAL","CATEGORIA","CEBOLLINO","CEMENTERIO","CENTENARIO","CENTIGRADO","CENTRIFUGA","CEREMONIA",
+        "CERRAJERO","CERTIFICADO","CERVECERIA","CIBERESPACIO"
+      ];
+      const WORDS = Array.from(new Set(RAW_WORDS));
+
+      // Teclado en 3 filas estilo celular
+      const KEYBOARD_ROWS = [
+        ["Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P"],
+        ["A", "S", "D", "F", "G", "H", "J", "K", "L", "Ñ"],
+        ["Z", "X", "C", "V", "B", "N", "M"]
+      ];
+
+      // Constantes
+      const MAX_WRONG = 6;
+      const STORAGE_CURRENT_KEY = "ahorcado_current_player";
+      const STORAGE_RANKING_KEY = "ahorcado_ranking";
+      const STORAGE_PLAYED_WORDS_KEY = "ahorcado_played_words";
+
+      // Configuración de Cloud Firestore (se inicializa al final, luego de renderizar el juego)
+      const firebaseConfig = {
+        apiKey: "AIzaSyDjclIO9VAPVjzl5yFIALB7ztwpPITq_FM",
+        authDomain: "ahorcado-68089.firebaseapp.com",
+        projectId: "ahorcado-68089",
+        storageBucket: "ahorcado-68089.firebasestorage.app",
+        messagingSenderId: "97220102976",
+        appId: "1:97220102976:web:23fa0792a8fc9f604248a5"
+      };
+
+      let db = null;
+      let globalRanking = [];
+      let rankingListenerAttached = false;
+
+      function getPlayerId(name) {
+        return name
+          .toLowerCase()
+          .trim()
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .replace(/[^a-z0-9ñ_-]/g, "_");
+      }
+
+      // Estado del juego
+      let secretWord = "";
+      let guessedLetters = new Set();
+      let wrongCount = 0;
+      let gameOver = false;
+      let soundEnabled = true;
+      let currentPlayer = null;
+
+      // Referencias DOM
+      const wordContainer = document.getElementById("word-container");
+      const resultModal = document.getElementById("result-modal");
+      const modalCard = document.getElementById("modal-card");
+      const modalEmoji = document.getElementById("modal-emoji");
+      const modalTitle = document.getElementById("modal-title");
+      const modalMessage = document.getElementById("modal-message");
+      const modalWord = document.getElementById("modal-word");
+      const modalScoreBreakdown = document.getElementById("modal-score-breakdown");
+      const playAgainBtn = document.getElementById("play-again-btn");
+      const bodyGroup = document.getElementById("body-group");
+      const deadEyes = document.getElementById("dead-eyes");
+      const eyeDotL = document.getElementById("eye-dot-l");
+      const eyeDotR = document.getElementById("eye-dot-r");
+      const soundToggle = document.getElementById("sound-toggle");
+      const iconSoundOn = document.getElementById("icon-sound-on");
+      const iconSoundOff = document.getElementById("icon-sound-off");
+      const menuToggle = document.getElementById("menu-toggle");
+      const menuClose = document.getElementById("menu-close");
+      const menuOverlay = document.getElementById("menu-overlay");
+      const menuDrawer = document.getElementById("menu-drawer");
+      const navPlay = document.getElementById("nav-play");
+      const navRanking = document.getElementById("nav-ranking");
+      const gameView = document.getElementById("game-view");
+      const rankingView = document.getElementById("ranking-view");
+      const rankingBackBtn = document.getElementById("ranking-back-btn");
+      const rankingTbody = document.getElementById("ranking-tbody");
+      const rankingEmpty = document.getElementById("ranking-empty");
+      const nameModal = document.getElementById("name-modal");
+      const nameForm = document.getElementById("name-form");
+      const playerNameInput = document.getElementById("player-name-input");
+      const playerBadge = document.getElementById("player-badge");
+      const badgeName = document.getElementById("badge-name");
+      const badgePoints = document.getElementById("badge-points");
+
+      // Web Audio API
+      let audioCtx = null;
+      function getAudioCtx() {
+        try {
+          if (!audioCtx) {
+            const Ctx = window.AudioContext || window.webkitAudioContext;
+            if (Ctx) audioCtx = new Ctx();
+          }
+          if (audioCtx && audioCtx.state === "suspended") {
+            audioCtx.resume();
+          }
+          return audioCtx;
+        } catch (e) {
+          return null;
+        }
+      }
+
+      function playTone(freq, duration, type, startTime, volume) {
+        if (!soundEnabled) return;
+        try {
+          const ctx = getAudioCtx();
+          if (!ctx) return;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = type || "sine";
+          osc.frequency.setValueAtTime(freq, ctx.currentTime + (startTime || 0));
+          gain.gain.setValueAtTime(volume || 0.14, ctx.currentTime + (startTime || 0));
+          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + (startTime || 0) + duration);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(ctx.currentTime + (startTime || 0));
+          osc.stop(ctx.currentTime + (startTime || 0) + duration);
+        } catch (e) {
+          // Ignorar errores de audio
+        }
+      }
+
+      function playClickSound() {
+        playTone(440, 0.06, "sine", 0, 0.08);
+      }
+
+      function playCorrectSound() {
+        playTone(587.33, 0.12, "triangle", 0, 0.15);
+        playTone(880, 0.18, "triangle", 0.06, 0.14);
+      }
+
+      function playWrongSound() {
+        playTone(190, 0.16, "sawtooth", 0, 0.11);
+        playTone(145, 0.2, "sawtooth", 0.09, 0.1);
+      }
+
+      function playWinSound() {
+        const notes = [523.25, 659.25, 783.99, 1046.5];
+        notes.forEach(function (n, i) {
+          playTone(n, 0.25, "triangle", i * 0.1, 0.16);
+        });
+        playTone(1046.5, 0.5, "sine", 0.42, 0.14);
+      }
+
+      function playLoseSound() {
+        const notes = [392.0, 349.23, 311.13, 261.63];
+        notes.forEach(function (n, i) {
+          playTone(n, 0.28, "sawtooth", i * 0.16, 0.1);
+        });
+      }
+
+      // Persistencia en localStorage
+      function loadPlayerData() {
+        try {
+          const saved = localStorage.getItem(STORAGE_CURRENT_KEY);
+          if (saved) {
+            const parsed = JSON.parse(saved);
+            if (parsed && typeof parsed.name === "string" && parsed.name.trim()) {
+              const cleanName = parsed.name.trim();
+              currentPlayer = {
+                id: parsed.id || getPlayerId(cleanName),
+                name: cleanName,
+                points: Math.max(0, Number(parsed.points) || 0)
+              };
+            }
+          }
+        } catch (e) {
+          currentPlayer = null;
+        }
+        updatePlayerBadge();
+      }
+
+      function loadRanking() {
+        try {
+          const saved = localStorage.getItem(STORAGE_RANKING_KEY);
+          const list = saved ? JSON.parse(saved) : [];
+          return Array.isArray(list) ? list : [];
+        } catch (e) {
+          return [];
+        }
+      }
+
+      function savePlayerAndRanking() {
+        if (!currentPlayer) return;
+        currentPlayer.points = Math.max(0, currentPlayer.points);
+        if (!currentPlayer.id) {
+          currentPlayer.id = getPlayerId(currentPlayer.name);
+        }
+
+        try {
+          localStorage.setItem(STORAGE_CURRENT_KEY, JSON.stringify({
+            id: currentPlayer.id,
+            name: currentPlayer.name,
+            points: currentPlayer.points
+          }));
+
+          const ranking = loadRanking();
+          const idx = ranking.findIndex(function (p) {
+            return p.name.toLowerCase() === currentPlayer.name.toLowerCase();
+          });
+          if (idx >= 0) {
+            ranking[idx] = { name: currentPlayer.name, points: currentPlayer.points };
+          } else {
+            ranking.push({ name: currentPlayer.name, points: currentPlayer.points });
+          }
+          ranking.sort(function (a, b) { return b.points - a.points; });
+          localStorage.setItem(STORAGE_RANKING_KEY, JSON.stringify(ranking));
+        } catch (e) {
+          // Ignorar errores de almacenamiento local
+        }
+
+        // Sincronizar con Cloud Firestore si está disponible
+        if (db) {
+          try {
+            const payload = {
+              name: currentPlayer.name,
+              points: currentPlayer.points
+            };
+            if (typeof firebase !== "undefined" && firebase.firestore && firebase.firestore.FieldValue) {
+              payload.updatedAt = firebase.firestore.FieldValue.serverTimestamp();
+            }
+            db.collection("ahorcado_ranking")
+              .doc(currentPlayer.id)
+              .set(payload, { merge: true })
+              .catch(function () {
+                // Fallback silencioso a localStorage
+              });
+          } catch (e) {
+            // Fallback silencioso a localStorage
+          }
+        }
+
+        updatePlayerBadge();
+      }
+
+      function updatePlayerBadge() {
+        if (!currentPlayer) {
+          playerBadge.classList.add("hidden");
+          playerBadge.classList.remove("flex");
+          return;
+        }
+        badgeName.textContent = currentPlayer.name;
+        badgePoints.textContent = String(currentPlayer.points);
+        playerBadge.classList.remove("hidden");
+        playerBadge.classList.add("flex");
+      }
+
+      function renderRanking() {
+        const sourceList = (db && globalRanking.length > 0) ? globalRanking : loadRanking();
+        const ranking = sourceList.slice().sort(function (a, b) { return b.points - a.points; });
+        rankingTbody.innerHTML = "";
+        if (ranking.length === 0) {
+          rankingEmpty.classList.remove("hidden");
+          return;
+        }
+        rankingEmpty.classList.add("hidden");
+
+        ranking.forEach(function (player, i) {
+          const isCurrent = currentPlayer && player.name.toLowerCase() === currentPlayer.name.toLowerCase();
+          const tr = document.createElement("tr");
+          tr.className = isCurrent ? "bg-sky-500/25 font-bold text-white" : "text-sky-100";
+
+          const tdPos = document.createElement("td");
+          tdPos.className = "py-2.5 px-2";
+          tdPos.textContent = i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : String(i + 1);
+
+          const tdName = document.createElement("td");
+          tdName.className = "py-2.5 px-2 truncate max-w-[180px]";
+          tdName.textContent = player.name + (isCurrent ? " (vos)" : "");
+
+          const tdPts = document.createElement("td");
+          tdPts.className = "py-2.5 px-2 text-right font-bold text-emerald-300";
+          tdPts.textContent = String(player.points);
+
+          tr.appendChild(tdPos);
+          tr.appendChild(tdName);
+          tr.appendChild(tdPts);
+          rankingTbody.appendChild(tr);
+        });
+      }
+
+      // Navegación del menú
+      function openMenu() {
+        playClickSound();
+        menuDrawer.classList.add("open");
+        menuDrawer.setAttribute("aria-hidden", "false");
+      }
+
+      function closeMenu() {
+        menuDrawer.classList.remove("open");
+        menuDrawer.setAttribute("aria-hidden", "true");
+      }
+
+      function showGameView() {
+        playClickSound();
+        closeMenu();
+        rankingView.classList.add("hidden");
+        rankingView.classList.remove("flex");
+        gameView.classList.remove("hidden");
+      }
+
+      function showRankingView() {
+        playClickSound();
+        closeMenu();
+        renderRanking();
+        gameView.classList.add("hidden");
+        rankingView.classList.remove("hidden");
+        rankingView.classList.add("flex");
+      }
+
+      // Construir teclado en pantalla
+      function buildKeyboard() {
+        KEYBOARD_ROWS.forEach(function (row, rowIndex) {
+          const rowEl = document.getElementById("kb-row-" + (rowIndex + 1));
+          if (!rowEl) return;
+          rowEl.innerHTML = "";
+          row.forEach(function (letter) {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "key-btn";
+            btn.textContent = letter;
+            btn.dataset.letter = letter;
+            btn.addEventListener("click", function () {
+              handleGuess(letter);
+            });
+            rowEl.appendChild(btn);
+          });
+        });
+      }
+
+      // Renderizar líneas de la palabra secreta
+      function renderWord(newlyRevealed) {
+        wordContainer.innerHTML = "";
+        for (let i = 0; i < secretWord.length; i++) {
+          const ch = secretWord[i];
+          const slot = document.createElement("div");
+          slot.className = "letter-slot";
+          if (guessedLetters.has(ch)) {
+            slot.classList.add("revealed");
+            const span = document.createElement("span");
+            span.textContent = ch;
+            if (ch === newlyRevealed) {
+              span.className = "letter-char";
+            }
+            slot.appendChild(span);
+          }
+          wordContainer.appendChild(slot);
+        }
+      }
+
+      // Reiniciar SVG del ahorcado
+      function resetHangman() {
+        ["part-1", "part-3", "part-4-l", "part-4-r", "part-5-l", "part-5-r", "part-6-noose"].forEach(function (id) {
+          const el = document.getElementById(id);
+          if (el) el.classList.remove("visible");
+        });
+        eyeDotL.classList.remove("visible");
+        eyeDotR.classList.remove("visible");
+        deadEyes.style.opacity = "0";
+        bodyGroup.classList.remove("body-dead");
+      }
+
+      // Dibujar parte del ahorcado (1 a 6)
+      function drawHangmanStep(step) {
+        if (step === 1) {
+          document.getElementById("part-1").classList.add("visible");
+        } else if (step === 2) {
+          eyeDotL.classList.add("visible");
+          eyeDotR.classList.add("visible");
+        } else if (step === 3) {
+          document.getElementById("part-3").classList.add("visible");
+        } else if (step === 4) {
+          document.getElementById("part-4-l").classList.add("visible");
+          document.getElementById("part-4-r").classList.add("visible");
+        } else if (step === 5) {
+          document.getElementById("part-5-l").classList.add("visible");
+          document.getElementById("part-5-r").classList.add("visible");
+        } else if (step === 6) {
+          document.getElementById("part-6-noose").classList.add("visible");
+          eyeDotL.classList.remove("visible");
+          eyeDotR.classList.remove("visible");
+          deadEyes.style.opacity = "1";
+          bodyGroup.classList.add("body-dead");
+        }
+      }
+
+      // Confeti al ganar
+      function launchConfetti() {
+        const colors = ["#38bdf8", "#34d399", "#fbbf24", "#f472b6", "#a78bfa", "#ffffff"];
+        for (let i = 0; i < 45; i++) {
+          const piece = document.createElement("div");
+          piece.className = "confetti-piece";
+          piece.style.left = Math.random() * 100 + "vw";
+          piece.style.backgroundColor = colors[Math.floor(Math.random() * colors.length)];
+          piece.style.animationDuration = (1.8 + Math.random() * 1.8) + "s";
+          piece.style.animationDelay = (Math.random() * 0.4) + "s";
+          document.body.appendChild(piece);
+          setTimeout(function () { piece.remove(); }, 4200);
+        }
+      }
+
+      // Mostrar modal de victoria o derrota
+      function showResultModal(won) {
+        modalCard.classList.remove("win-anim", "lose-anim");
+        void modalCard.offsetWidth;
+
+        if (won) {
+          const letterPoints = secretWord.length;
+          const lifePoints = Math.max(0, MAX_WRONG - wrongCount);
+          const totalRound = letterPoints + lifePoints;
+          if (currentPlayer) {
+            currentPlayer.points += totalRound;
+            savePlayerAndRanking();
+          }
+          modalEmoji.textContent = "🎉";
+          modalTitle.textContent = "¡GANASTE!";
+          modalTitle.className = "text-3xl font-bold tracking-wide text-emerald-700";
+          modalMessage.textContent = "¡Excelente! La palabra era:";
+          modalScoreBreakdown.innerHTML = "+" + letterPoints + " por letras, +" + lifePoints + " por dibujos no hechos = <span class=\"text-emerald-700 font-bold\">+" + totalRound + " pts</span>";
+          modalCard.classList.add("win-anim");
+          playWinSound();
+          launchConfetti();
+        } else {
+          if (currentPlayer) {
+            currentPlayer.points = Math.max(0, currentPlayer.points - 6);
+            savePlayerAndRanking();
+          }
+          modalEmoji.textContent = "💀";
+          modalTitle.textContent = "¡PERDISTE!";
+          modalTitle.className = "text-3xl font-bold tracking-wide text-red-600";
+          modalMessage.textContent = "La palabra secreta era:";
+          modalScoreBreakdown.innerHTML = "<span class=\"text-red-600 font-bold\">-6 pts</span> (Puntaje actual: " + (currentPlayer ? currentPlayer.points : 0) + " pts)";
+          modalCard.classList.add("lose-anim");
+          playLoseSound();
+        }
+
+        modalWord.textContent = secretWord;
+        resultModal.classList.add("open");
+      }
+
+      // Procesar letra
+      function handleGuess(letter) {
+        if (!currentPlayer || gameOver || guessedLetters.has(letter)) return;
+        if (!rankingView.classList.contains("hidden")) return;
+
+        guessedLetters.add(letter);
+        const btn = document.querySelector('.key-btn[data-letter="' + letter + '"]');
+
+        if (secretWord.indexOf(letter) !== -1) {
+          if (btn) {
+            btn.classList.add("correct");
+            btn.disabled = true;
+          }
+          playCorrectSound();
+          renderWord(letter);
+
+          const allRevealed = secretWord.split("").every(function (ch) {
+            return guessedLetters.has(ch);
+          });
+          if (allRevealed) {
+            gameOver = true;
+            setTimeout(function () {
+              showResultModal(true);
+            }, 350);
+          }
+        } else {
+          if (btn) {
+            btn.classList.add("wrong");
+            btn.disabled = true;
+          }
+          wrongCount += 1;
+          playWrongSound();
+          drawHangmanStep(wrongCount);
+
+          if (wrongCount >= MAX_WRONG) {
+            gameOver = true;
+            setTimeout(function () {
+              showResultModal(false);
+            }, 600);
+          }
+        }
+      }
+
+      // Historial local para no repetir palabras hasta completar la lista
+      function getPlayedWords() {
+        try {
+          const saved = localStorage.getItem(STORAGE_PLAYED_WORDS_KEY);
+          const list = saved ? JSON.parse(saved) : [];
+          return Array.isArray(list) ? list : [];
+        } catch (e) {
+          return [];
+        }
+      }
+
+      function savePlayedWords(list) {
+        try {
+          localStorage.setItem(STORAGE_PLAYED_WORDS_KEY, JSON.stringify(list));
+        } catch (e) {
+          // Ignorar errores de almacenamiento
+        }
+      }
+
+      function pickRandomWord() {
+        let played = getPlayedWords();
+        const playedSet = new Set(played);
+        let available = WORDS.filter(function (w) { return !playedSet.has(w); });
+
+        if (available.length === 0) {
+          played = [];
+          available = WORDS.slice();
+        }
+
+        const chosen = available[Math.floor(Math.random() * available.length)];
+        played.push(chosen);
+        savePlayedWords(played);
+        return chosen;
+      }
+
+      // Nueva ronda
+      function startNewGame() {
+        secretWord = pickRandomWord();
+        guessedLetters = new Set();
+        wrongCount = 0;
+        gameOver = false;
+
+        resultModal.classList.remove("open");
+        resetHangman();
+        buildKeyboard();
+        renderWord(null);
+      }
+
+      // Eventos
+      window.addEventListener("keydown", function (e) {
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
+        if (!currentPlayer) return;
+        if (gameOver && e.key === "Enter") {
+          startNewGame();
+          return;
+        }
+        const key = e.key.toUpperCase();
+        if (/^[A-ZÑ]$/.test(key)) {
+          handleGuess(key);
+        }
+      });
+
+      menuToggle.addEventListener("click", openMenu);
+      menuClose.addEventListener("click", closeMenu);
+      menuOverlay.addEventListener("click", closeMenu);
+      navPlay.addEventListener("click", showGameView);
+      navRanking.addEventListener("click", showRankingView);
+      rankingBackBtn.addEventListener("click", showGameView);
+
+      nameForm.addEventListener("submit", function (e) {
+        e.preventDefault();
+        const name = playerNameInput.value.trim();
+        if (!name) return;
+        playClickSound();
+        const ranking = loadRanking();
+        const existing = ranking.find(function (p) {
+          return p.name.toLowerCase() === name.toLowerCase();
+        });
+        currentPlayer = existing
+          ? { id: getPlayerId(existing.name), name: existing.name, points: Math.max(0, Number(existing.points) || 0) }
+          : { id: getPlayerId(name), name: name, points: 0 };
+        savePlayerAndRanking();
+        nameModal.classList.remove("open");
+        startNewGame();
+      });
+
+      playAgainBtn.addEventListener("click", startNewGame);
+
+      soundToggle.addEventListener("click", function () {
+        soundEnabled = !soundEnabled;
+        iconSoundOn.classList.toggle("hidden", !soundEnabled);
+        iconSoundOff.classList.toggle("hidden", soundEnabled);
+      });
+
+      // 1) Inicialización inmediata del juego con localStorage (independiente de Firebase)
+      loadPlayerData();
+      startNewGame();
+      if (!currentPlayer) {
+        nameModal.classList.add("open");
+        setTimeout(function () { playerNameInput.focus(); }, 150);
+      }
+
+      // 2) Inicialización segura de Cloud Firestore en segundo plano
+      function initFirestore() {
+        try {
+          if (typeof firebase !== "undefined" && firebase.apps) {
+            if (!firebase.apps.length) {
+              firebase.initializeApp(firebaseConfig);
+            }
+            if (typeof firebase.firestore === "function") {
+              db = firebase.firestore();
+              if (!rankingListenerAttached) {
+                rankingListenerAttached = true;
+                db.collection("ahorcado_ranking")
+                  .orderBy("points", "desc")
+                  .limit(50)
+                  .onSnapshot(function (snapshot) {
+                    globalRanking = snapshot.docs.map(function (doc) {
+                      const data = doc.data() || {};
+                      return {
+                        name: String(data.name || doc.id),
+                        points: Math.max(0, Number(data.points) || 0)
+                      };
+                    });
+                    if (!rankingView.classList.contains("hidden")) {
+                      renderRanking();
+                    }
+                  }, function () {
+                    rankingListenerAttached = false;
+                  });
+              }
+            }
+          }
+        } catch (e) {
+          db = null;
+          rankingListenerAttached = false;
+        }
+      }
+
+      initFirestore();
+    });
+  </script>
+</body>
+</html>
